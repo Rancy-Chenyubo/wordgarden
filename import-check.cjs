@@ -1,0 +1,11 @@
+const assert=require('assert');const {parse,fromRows}=require('./dist/import-core.js');
+assert.deepEqual(parse('apple garden\njourney,curious\napple').words.map(w=>w.word),['apple','garden','journey','curious']);
+let r=parse('word,中文释义,英文提示\napple,苹果,A round fruit\ngarden,花园,A place for flowers');assert.equal(r.words.length,2);assert.equal(r.words[0].zh,'苹果');assert.equal(r.words[0].en,'A round fruit');
+r=parse('1. apple 苹果\n2. garden 花园');assert.equal(r.words[0].word,'apple');assert.equal(r.words[1].zh,'花园');
+r=fromRows([['word','中文释义','英文解释'],['journey','','A trip'],['apple','苹果','A fruit'],['apple','','A second sense']]);assert.equal(r.words[0].en,'A trip');assert.equal(r.words[0].zh,'');assert.equal(r.duplicates,1);assert.equal(r.words[1].en,'A fruit');
+assert.equal(parse('apple,"苹果,水果",A fruit').words[0].zh,'苹果,水果');assert.throws(()=>parse('apple,"open'));
+assert.equal(parse('bad-word\nx\n1234').words.length,0);assert.equal(parse('apple;garden；journey，curious').words.length,4);
+assert.equal(fromRows([['中文释义','英文单词','英文提示'],['旅程','journey','A trip']]).words[0].en,'A trip');
+assert.equal(fromRows([['1','apple','苹果']]).words[0].zh,'苹果');
+const definition=require('./dist/import-core.js').chooseDefinition([{meanings:[{definitions:[{definition:'An artist brush with a ferrule and a bristle head.'}]},{definitions:[{definition:'Emitting light; shining.'}]}]}],'bright');assert.equal(definition,'Emitting light; shining.');
+console.log('Import checks passed: word-only lists, CSV/TSV, meanings, reordered columns, numbering, duplicates and malformed content.');
