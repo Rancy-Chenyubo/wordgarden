@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const src=fs.readFileSync('dist/app.js','utf8');
 const context={};vm.createContext(context);
-vm.runInContext(src.slice(src.indexOf('const demo='),src.indexOf('let books='))+src.slice(src.indexOf('const key='),src.indexOf('function generate()'))+';this.build=build;this.words=demo;',context);
+vm.runInContext(src.slice(src.indexOf('const demo='),src.indexOf('let books='))+src.slice(src.indexOf('const key='),src.indexOf('function renderPuzzle('))+';this.build=build;this.words=demo;',context);
 for(let t=0;t<80;t++){
  const placements=context.build(context.words.slice(0,8+t%17)),cells=new Map();
  assert(placements.length>1);
