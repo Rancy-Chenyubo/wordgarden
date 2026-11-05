@@ -56,9 +56,9 @@
   return {words:out,duplicates,skipped};
  }
  function chooseDefinition(entries,word){
-  const candidates=entries.flatMap(e=>(e.meanings||[]).map(m=>(m.definitions||[]).find(d=>typeof d.definition==='string'))).filter(Boolean).map(d=>d.definition);
-  const score=d=>d.length+(new RegExp(`\\b${word}\\b`,'i').test(d)?500:0)+(/obsolete|archaic|historical|dialect|technical|slang|ferrule|bristle/i.test(d)?300:0);
-  return candidates.sort((a,b)=>score(a)-score(b))[0]||'';
+  const candidates=entries.flatMap(e=>(e.meanings||[]).flatMap(m=>(m.definitions||[]).slice(0,3).map((d,index)=>({text:d.definition,index})))).filter(d=>typeof d.text==='string');
+  const score=({text:d,index})=>Math.abs(d.length-85)+index*8+(d.split(/\s+/).length<5?180:0)+(new RegExp(`\\b${word}(?:s|es|ed|ing)?\\b`,'i').test(d)?500:0)+(/obsolete|archaic|historical|dialect|technical|slang|ferrule|bristle|paintbrush/i.test(d)?300:0);
+  return candidates.sort((a,b)=>score(a)-score(b))[0]?.text||'';
  }
  root.WordImport={parse,fromRows,valid,chooseDefinition};
  if(typeof module!=='undefined'&&module.exports)module.exports=root.WordImport;
