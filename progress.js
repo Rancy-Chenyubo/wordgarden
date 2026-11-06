@@ -4,6 +4,19 @@ try{const saved=JSON.parse(localStorage.getItem('wordgarden-progress-v1')||'null
 $('#bookInfo').insertAdjacentHTML('afterend',`<div id="bookStats"><div class="stats-main"><b id="bookDone">0</b><span id="bookTotal"></span></div><progress id="bookMeter" value="0" max="1" aria-label="词书完成进度"></progress><p id="bookRemaining"></p><small>正确完成一次即计入，重复不累加</small></div><p id="storageNotice" role="status" hidden></p>`);
 $('#generate').insertAdjacentHTML('afterend','<button id="restartBook" class="quiet restart-book">↺ 重新打乱并从头练习</button>');
 $('#status').insertAdjacentHTML('beforebegin','<div id="roundMessage" role="status"></div>');
+$('#bookStats').insertAdjacentHTML('beforeend','<div id="reviewQueue"><b id="reviewQueueTitle">待复习 0 词</b><div id="reviewQueueWords"></div><small>优先排入下一组；点击可移出</small></div>');
+$('#bank').insertAdjacentHTML('beforebegin','<p class="review-help">点击单词标记“还没掌握”，加入待复习；再点一次取消。</p>');
+$('#clear').insertAdjacentHTML('afterend','<button id="markReview">☆ 标记未掌握</button>');
+document.body.insertAdjacentHTML('beforeend','<dialog id="reviewDialog"><form method="dialog"><button class="close" aria-label="关闭复习选择">×</button></form><h2>哪些词还没掌握？</h2><p class="muted">点击选择，加入待复习列表；这些词会优先出现在下一组。重复练习不会增加整本已练数量。</p><div id="reviewChoices"></div></dialog>');
+function toggleReviewWord(word){const added=BookProgress.toggleReview(bookState(),word);persistProgress();bookInfo();showRoundState();renderReviewUI();$('#status').textContent=added?`${word} 已加入待复习，下组会优先安排。`:`${word} 已移出待复习列表。`}
+function renderReviewUI(){
+ const state=bookState(),pending=new Set(state.review||[]);
+ $('#reviewQueueTitle').textContent=`待复习 ${pending.size} 词`;
+ const makeButton=(word,removeOnly=false)=>{const button=document.createElement('button');button.type='button';button.className='review-word';button.textContent=word+(pending.has(word)?' ☆':'');button.setAttribute('aria-label',`${removeOnly?'移出待复习':'标记未掌握'} ${word}`);if(!removeOnly)button.setAttribute('aria-pressed',String(pending.has(word)));button.classList.toggle('needs-review',pending.has(word));button.onclick=()=>toggleReviewWord(word);return button};
+ $('#reviewQueueWords').replaceChildren(...[...pending].map(w=>makeButton(w,true)));
+ for(const container of ['#bank','#reviewChoices'])$(container).replaceChildren(...placements.map(p=>makeButton(p.word)));
+}
+$('#markReview').onclick=()=>{renderReviewUI();$('#reviewDialog').showModal()};
 function persistProgress(){
  try{localStorage.setItem('wordgarden-progress-v1',JSON.stringify(progressData));$('#storageNotice').hidden=true;return true}catch{$('#storageNotice').hidden=false;$('#storageNotice').textContent='浏览器存储不可用，当前进度仅在本次打开期间保留。';return false}
 }
@@ -30,12 +43,12 @@ function buildFullBatch(words){
  return {layout,groups};
 }
 function showRoundState(){
- const b=currentBook(),state=bookState(),complete=!!state.session?.completed,finished=state.done.length===b.words.length;
+ const b=currentBook(),state=bookState(),complete=!!state.session?.completed,finished=state.done.length===b.words.length&&!(state.review||[]).length&&complete;
  $('#generate').disabled=!!state.session&&(!complete||finished);
  $('#generate').textContent=finished?'整本词书已完成 ✓':complete?`继续下一组 →`:'完成本组后继续 →';
  if(finished)$('#roundMessage').textContent=`✦ 整本完成！${b.words.length} 个单词都练过了，可以切换词书或重新练习。`;
- else if(complete)$('#roundMessage').textContent=`本组已完成 · 整本进度 ${state.done.length} / ${b.words.length}，可以继续下一组。`;
- else $('#roundMessage').textContent=`第 ${state.rounds+1} 组 · 本组 ${placements.length} 个词 · 完成后继续下一组`;
+ else if(complete)$('#roundMessage').textContent=`本组已完成 · 整本进度 ${state.done.length} / ${b.words.length} · 待复习 ${(state.review||[]).length} 词，可以继续下一组。`;
+ else $('#roundMessage').textContent=`第 ${state.rounds+1} 组 · 本组 ${placements.length} 个词${state.session?.reviewWords?.length?`（含 ${state.session.reviewWords.length} 个复习词）`:''} · 完成后继续下一组`;
 }
 function recordProgress(){
  if(restoringRound||!currentBookId||currentBook()?.id!==currentBookId)return;
@@ -48,7 +61,7 @@ function recordProgress(){
 }
 function loadRound(layout,answers={}){
  restoringRound=true;try{renderPuzzle(layout,layout);for(const[k,value]of Object.entries(answers))if(inputs.has(k)&&typeof value==='string'&&/^[a-z]$/i.test(value))inputs.get(k).value=value.toUpperCase();paint();update()}finally{restoringRound=false}
- recordProgress();
+ recordProgress();renderReviewUI();
 }
 function resumeBook(){
  ensureBookIds();const b=currentBook();currentBookId=b.id;progressData.selectedBook=b.id;progressData.difficulty=$('#difficulty').value;
@@ -64,7 +77,8 @@ function generate(){
  const names=BookProgress.batch(state,+$('#count').value),byWord=new Map(b.words.map(w=>[w.word,w]));
  if(!names.length){showRoundState();return}
  const {layout,groups}=buildFullBatch(names.map(w=>byWord.get(w)));
- state.session={layout:layout.map(({word,r,c,d})=>({word,r,c,d})),answers:{},completed:false};
+ const reviewWords=names.filter(w=>(state.review||[]).includes(w));state.review=(state.review||[]).filter(w=>!names.includes(w));
+ state.session={layout:layout.map(({word,r,c,d})=>({word,r,c,d})),answers:{},completed:false,reviewWords};
  loadRound(layout);$('#status').textContent=groups>1?'本组单词已全部排入；无法交叉的词放在独立小块里。':'按打乱后的词书顺序开始这一组吧。';
  if($('#difficulty').value==='hard'&&layout.some(p=>!p.en))$('#status').textContent+=' 缺少英文释义的词使用中文提示。';
 }
